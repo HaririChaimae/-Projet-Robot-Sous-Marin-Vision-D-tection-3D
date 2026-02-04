@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <title>3D Fish Visualization</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #000;
+        }
+
+        #info {
+            position: absolute;
+            top: 10px;
+            width: 100%;
+            text-align: center;
+            color: white;
+            font-family: sans-serif;
+            pointer-events: none;
+            z-index: 100;
+        }
+    </style>
+    <!-- Import Three.js -->
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+            }
+        }
+    </script>
+</head>
+
+<body>
+    <div id="info">Initializing...</div>
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+        import { Water } from 'three/addons/objects/Water.js';
+        import { Sky } from 'three/addons/objects/Sky.js';
+        import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
+        import { MTLLoader } from 'three/addons/loaders/MTLLoader.js';
+        import { GUI } from 'three/addons/libs/lil-gui.module.min.js';
+
+        const fishData = {
+            "frame_1": [3.29447, 0.2, -0.6835, 0.09569, 0.12303, 0.12303],
+            "frame_2": [3.29447, 0.2, -0.6835, 1.0, 0.5, 0.5],
+            "frame_3": [2.47427, 0.2, -0.71084, 0.10936, 0.08202, 0.08202],
+            "frame_4": [1.92747, 0.2, -0.72451, 0.20505, 0.15037, 0.15037],
+            "frame_5": [1.73609, 0.2, -0.7791899999999999, 0.05468, 0.06835, 0.06835],
+            "frame_6": [4.3240300000000005, 0.2, 25.296, 1.675, 4.420657530277595, 34.033502407627694],
+            "frame_7": [4.46073, 0.2, -13.912475, 8.764588552807258, 22.710855598149532, 174.84502099179144],
+            "frame_8": [3.057485, 0.2, -30.181195, 13.426146366325671, 23.920914572816816, 184.16095300996895],
+            "frame_9": [0.46979999999999994, 0.2, -30.957285, 19.790534353574188, 47.27543553474679, 363.9613876609028],
+            "frame_10": [-2.59815, 0.2, -21.803874999999998, 23.820949944324223, 61.9938940622381, 477.2750045382745],
+            "frame_11": [-6.61469, 0.2, -5.237515, 26.465530057982967, 69.76966380885034, 537.1386507447402],
+            "frame_12": [-11.432825, 0.2, 16.91248, 29.93520711470024, 72.87683088609164, 561.0599288532375],
+            "frame_13": [-16.15181, 0.2, 37.294675000000005, 24.80018371907757, 53.5643602594113, 412.3781974436816],
+            "frame_14": [-20.599040000000002, 0.2, 52.15475, 5.435368547761964, 22.847365012184664, 175.89597176990722],
+            "frame_15": [-8.5425, 0.2, 100.3762, 8.222868264784497, 9.561176496645169, 73.6090323870651],
+            "frame_16": [14.9075, 0.2, 94.25569999999999, 8.775785221277923, 8.795445412257415, 67.71386622103334],
+            "frame_17": [20.1, 0.2, 73.446, 3.015, 2.703, 20.8097],
+            "frame_18": [23.9525, 0.2, 57.5327, 2.5125, 2.3850000000000002, 18.3615],
+            "frame_19": [26.6325, 0.2, 46.5158, 2.5125, 2.703, 20.8097],
+            "frame_20": [28.642500000000002, 0.2, 39.1712, 2.1775, 2.544, 19.5856],
+            "frame_21": [27.135, 0.2, -88.1352, 1.5442736965965587, 4.281206021671931, 32.95990120206673],
+            "frame_22": [22.110000000000003, 0.2, -171.374, 8.181822077019275, 35.47125722327868, 273.08406268563164],
+            "frame_23": [5.703225000000001, 0.2, -99.537325, 11.551429565209666, 61.85283930427123, 476.1890603292982],
+            "frame_24": [-0.64629, 0.2, -97.79003, 13.938777968315588, 57.91289895178793, 445.85647551499125],
+            "frame_25": [-6.787295000000001, 0.2, -87.37151, 16.38163701374194, 54.79782237461631, 421.87430420608695],
+            "frame_26": [-12.74713, 0.2, -75.04849, 13.40104683410964, 58.02476211067134, 446.71768113001747],
+            "frame_27": [-17.855795, 0.2, -63.32385, 11.726196367535383, 62.15130822436484, 478.48689558141507],
+            "frame_28": [-22.93712, 0.2, -49.769895, 10.425445434128942, 44.17596895371962, 340.09939368709547],
+            "frame_29": [-27.167275, 0.2, -38.643634999999996, 5.203295229948037, 20.997634152446793, 161.65537085540956],
+            "frame_30": [-22.0465, 0.2, -17.126195, 2.68, 3.18, 24.482],
+            "frame_31": [-18.61967, 0.2, -4.71432, 3.453100961454791, 1.6901931842248095, 13.012361489368484],
+            "frame_32": [-16.662705, 0.2, 3.33802, 1.8425, 2.067, 15.9133],
+            "frame_33": [-15.548345000000001, 0.2, 8.907985, 1.1725, 1.431, 11.0169]
+        };
+
+        // Parse frames
+        const frames = Object.keys(fishData).sort((a, b) => {
+            return parseInt(a.split('_')[1]) - parseInt(b.split('_')[1]);
+        });
+
+        // Filter outliers and prepare path
+        const cleanData = [];
+
+        frames.forEach(f => {
+            const d = fishData[f];
+            // [x, y, z, len, h, dep]
+            let l = d[3];
+            let h = d[4];
+            let dep = d[5];
+
+            if (l > 50) {
+                if (cleanData.length > 0) {
+                    l = cleanData[cleanData.length - 1].l;
+                    h = cleanData[cleanData.length - 1].h;
+                    // Bright underwater blue color - realistic but visible
+                    scene.background = new THREE.Color(0x0a3d5c);
+                    // Light fog for underwater atmosphere
+                    scene.fog = new THREE.FogExp2(0x0a5580, 0.0015);
+
+                    const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 1, 20000);
+                    camera.position.set(30, -170, 100); // Camera underwater, 200m below surface
+
+                    const renderer = new THREE.WebGLRenderer({ antialias: true });
+                    renderer.setPixelRatio(window.devicePixelRatio);
+                    renderer.setSize(window.innerWidth, window.innerHeight);
+                    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+                    renderer.toneMappingExposure = 1.3; // Bright enough to see clearly
+                    document.body.appendChild(renderer.domElement);
+
+                    const controls = new OrbitControls(camera, renderer.domElement);
+                    controls.target.set(0, -170, 0); // Look at dolphin level underwater
+                    controls.enableDamping = true;
+
+                    // --- LIGHTING ---
+                    // Bright ambient underwater light
+                    const ambientLight = new THREE.AmbientLight(0x6699cc, 2.0);
+                    scene.add(ambientLight);
+
+                    // Strong sunlight from above (bright blue-tinted)
+                    const sunLight = new THREE.DirectionalLight(0xaaddff, 2.5);
+                    sunLight.position.set(0, 100, 0); // From surface above
+                    scene.add(sunLight);
+
+                    // Hemisphere light for nice gradient
+                    const hemiLight = new THREE.HemisphereLight(0x5599cc, 0x0a3d5c, 1.5);
+                    scene.add(hemiLight);
+
+                    // --- UNDERWATER PARTICLE EFFECTS ---
+                    // Add floating particles for depth perception
+                    const particleCount = 3000;
+                    const particlesGeometry = new THREE.BufferGeometry();
+                    const particlePositions = new Float32Array(particleCount * 3);
+
+                    for (let i = 0; i < particleCount * 3; i += 3) {
+                        particlePositions[i] = (Math.random() - 0.5) * 400;     // x
+                        particlePositions[i + 1] = Math.random() * 200 - 200;   // y (between -200 and 0)
+                        particlePositions[i + 2] = (Math.random() - 0.5) * 400; // z
+                    }
+
+                    particlesGeometry.setAttribute('position', new THREE.BufferAttribute(particlePositions, 3));
+
+                    const particlesMaterial = new THREE.PointsMaterial({
+                        color: 0xccddff,
+                        size: 0.8,
+                        transparent: true,
+                        opacity: 0.6,
+                        blending: THREE.AdditiveBlending
+                    });
+
+                    const particleSystem = new THREE.Points(particlesGeometry, particlesMaterial);
+                    scene.add(particleSystem);
+
+                    // --- GOD RAYS EFFECT (Volumetric light beams from surface) ---
+                    const rayCount = 8;
+                    for (let i = 0; i < rayCount; i++) {
+                        const angle = (i / rayCount) * Math.PI * 2;
+                        const radius = 80;
+                        const rayGeometry = new THREE.CylinderGeometry(0.5, 8, 200, 8, 1, true);
+                        const rayMaterial = new THREE.MeshBasicMaterial({
+                            color: 0x88ccff,
+                            transparent: true,
+                            opacity: 0.15,
+                            side: THREE.DoubleSide,
+                            blending: THREE.AdditiveBlending
+                        });
+                        const ray = new THREE.Mesh(rayGeometry, rayMaterial);
+                        ray.position.set(
+                            Math.cos(angle) * radius,
+                            -100, // Midpoint between surface (0) and camera (-200)
+                            Math.sin(angle) * radius
+                        );
+                        ray.rotation.x = Math.PI / 2;
+                        ray.rotation.z = angle;
+                        scene.add(ray);
+                    }
+
+                    // --- WATER SURFACE (Above) ---
+                    const waterGeometry = new THREE.PlaneGeometry(10000, 10000);
+                    const water = new Water(
+                        waterGeometry,
+                        {
+                            textureWidth: 512,
+                            textureHeight: 512,
+                            waterNormals: new THREE.TextureLoader().load('https://raw.githubusercontent.com/mrdoob/three.js/master/examples/textures/waternormals.jpg', function (texture) {
+                                texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+                            }),
+                            sunDirection: new THREE.Vector3(0, -1, 0),
+                            sunColor: 0xffffff,
+                            waterColor: 0x1a6eb8,
+                            distortionScale: 3.0,
+                            alpha: 0.75,
+                            side: THREE.DoubleSide,
+                            fog: scene.fog !== undefined
+                        }
+                    );
+                    // Standard Water is usually X = -PI/2.
+                    // If we are underwater looking up, we might see backface culling unless side=DoubleSide.
+                    // Let's keep it standard but move it way up.
+                    water.rotation.x = - Math.PI / 2;
+                    water.position.y = 0; // Water surface at sea level (0m), dolphin is ~200m below
+                    scene.add(water);
+
+                    // --- SEAFLOOR ---
+                    // Add a dark seafloor at 250m depth for grounding
+                    const seafloorGeometry = new THREE.PlaneGeometry(5000, 5000);
+                    const seafloorMaterial = new THREE.MeshLambertMaterial({
+                        color: 0x1a4466,
+                        opacity: 0.7,
+                        transparent: true
+                    });
+                    const seafloor = new THREE.Mesh(seafloorGeometry, seafloorMaterial);
+                    seafloor.rotation.x = -Math.PI / 2;
+                    seafloor.position.y = -250; // Ocean floor
+                    scene.add(seafloor);
+
+                    // --- GUI SETUP ---
+                    // Hard-coded rotation values (x=107.64, y=180, z=196.2)
+                    const params = {
+                        rotX: 107.64,  // Hard-coded - dolphin orientation
+                        rotY: 180,     // Hard-coded - dolphin orientation
+                        rotZ: 196.2,   // Hard-coded - dolphin orientation
+                        scale: 0.1,
+                        offsetX: 0,
+                        offsetY: 0,
+                        offsetZ: 0
+                    };
+
+                    const gui = new GUI();
+                    const folder = gui.addFolder('Dolphin Settings');
+                    // Rotation values are now hard-coded, only show scale and offset controls
+                    folder.add(params, 'scale', 0.01, 1).name('Scale');
+                    folder.add(params, 'offsetX', -50, 50).name('Offset X');
+                    folder.add(params, 'offsetY', -50, 50).name('Offset Y');
+                    folder.add(params, 'offsetZ', -50, 50).name('Offset Z');
+                    folder.open();
+
+                    // --- DOLPHIN LOADING ---
+                    let fishContainer = null;
+                    let fishMesh = null;
+                    const mtlLoader = new MTLLoader();
+
+                    function updateInfo(msg, isError = false) {
+                        const info = document.getElementById('info');
+                        info.innerText = msg;
+                        if (isError) {
+                            info.style.color = 'red';
+                            info.style.backgroundColor = 'rgba(0,0,0,0.7)';
+                            info.style.padding = '10px';
+                        }
+                    }
+
+                    updateInfo("Loading Material...");
+
+                    mtlLoader.load('dolphin/10014_dolphin_v2_max2011_it2.mtl', (materials) => {
+                        materials.preload();
+                        updateInfo("Material Loaded. Loading Mesh...");
+
+                        const objLoader = new OBJLoader();
+                        objLoader.setMaterials(materials);
+                        objLoader.load('dolphin/10014_dolphin_v2_max2011_it2.obj', (object) => {
+                            fishMesh = object;
+                            // Container to handle orientation
+                            fishContainer = new THREE.Group();
+
+                            // Initial rotation from params
+                            fishMesh.rotation.set(
+                                THREE.MathUtils.degToRad(params.rotX),
+                                THREE.MathUtils.degToRad(params.rotY),
+                                THREE.MathUtils.degToRad(params.rotZ)
+                            );
+
+                            // Scale
+                            fishMesh.scale.set(params.scale, params.scale, params.scale);
+
+                            fishContainer.add(fishMesh);
+                            scene.add(fishContainer);
+
+                            updateInfo("Dolphin Loaded Successfully!");
+                            setTimeout(() => {
+                                document.getElementById('info').style.display = 'none';
+                            }, 2000);
+                        }, (xhr) => {
+                            if (xhr.lengthComputable) {
+                                const percent = Math.round(xhr.loaded / xhr.total * 100);
+                                updateInfo(`Loading Mesh: ${percent}%`);
+                            }
+                        }, (error) => {
+                            console.error('OBJ Load Error:', error);
+                            updateInfo(`Error Loading OBJ: ${error.message || 'Unknown Error'}. \nTry running a local server (python -m http.server).`, true);
+                        });
+                    }, (xhr) => {
+                        // MTL progress
+                    }, (error) => {
+                        console.error('MTL Load Error:', error);
+                        updateInfo(`Error Loading MTL: ${error.message || 'Unknown Error'}. \nIf using file://, this is likely CORS. Try python -m http.server`, true);
+                    });
+
+                    // --- PATH & ANIMATION SETUP ---
+                    // Create a smooth curve from the data points
+                    const curve = new THREE.CatmullRomCurve3(cleanData.map(d => d.pos));
+                    curve.closed = true; // Loop the path
+                    curve.tension = 0.5;
+
+                    // --- ANIMATION ---
+                    const loopTime = 20000; // 20 seconds for full loop
+
+                    function animate(time) {
+                        requestAnimationFrame(animate);
+
+                        // Water animation
+                        water.material.uniforms['time'].value += 1.0 / 60.0;
+
+                        if (fishContainer && cleanData.length > 0) {
+                            // Apply GUI Params
+                            if (fishMesh) {
+                                fishMesh.rotation.set(
+                                    THREE.MathUtils.degToRad(params.rotX),
+                                    THREE.MathUtils.degToRad(params.rotY),
+                                    THREE.MathUtils.degToRad(params.rotZ)
+                                );
+                                fishMesh.scale.set(params.scale, params.scale, params.scale);
+                            }
+
+                            // Calculate progress along the curve (0 to 1)
+                            const t = (time % loopTime) / loopTime;
+
+                            // Get position and tangent on the curve
+                            const position = curve.getPointAt(t);
+                            const tangent = curve.getTangentAt(t).normalize();
+
+                            // --- JUMP ANIMATION ---
+                            // User wants "all of it inside the sea".
+                            // So we remove the "jump out" logic or keep it relative to the deep path.
+                            // The original jump was +8 Y. If we are deep, this is just swimming up and down.
+                            const jumpSpeed = 0.002;
+                            const jumpHeight = 8;
+                            const jumpOffset = Math.sin(time * jumpSpeed) * jumpHeight;
+
+                            // Apply position with jump offset AND GUI offset
+                            fishContainer.position.copy(position);
+                            fishContainer.position.x += params.offsetX;
+                            fishContainer.position.y += jumpOffset + params.offsetY;
+                            fishContainer.position.z += params.offsetZ;
+
+                            // Orientation
+                            const lookAtPos = curve.getPointAt((t + 0.01) % 1);
+                            lookAtPos.y += Math.sin((time + 100) * jumpSpeed) * jumpHeight; // Predict jump height too
+
+                            // Apply offset to lookAt target too, to keep relative orientation correct
+                            lookAtPos.x += params.offsetX;
+                            lookAtPos.y += params.offsetY;
+                            lookAtPos.z += params.offsetZ;
+
+                            fishContainer.lookAt(lookAtPos);
+                        }
+
+                        controls.update();
+                        renderer.render(scene, camera);
+                    }
+                    animate(0);
+
+                    // Resize handler
+                    window.addEventListener('resize', onWindowResize, false);
+                    function onWindowResize() {
+                        camera.aspect = window.innerWidth / window.innerHeight;
+                        camera.updateProjectionMatrix();
+                        renderer.setSize(window.innerWidth, window.innerHeight);
+                    }
+    </script>
+</body>
+
+</html>

@@ -1,0 +1,753 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <title>3D Multi-Fish Visualization</title>
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+            }
+        }
+    </script>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #000;
+        }
+
+        #info {
+            position: absolute;
+            top: 10px;
+            width: 100%;
+            text-align: center;
+            color: white;
+            font-family: sans-serif;
+            pointer-events: none;
+            z-index: 100;
+        }
+
+        .video-container {
+            position: absolute;
+            bottom: 20px;
+            width: 320px;
+            height: 240px;
+            background: rgba(0, 0, 0, 0.5);
+            border: 2px solid #0a3d5c;
+            z-index: 50;
+        }
+
+        #camera-video-container {
+            left: 20px;
+        }
+
+        #sonar-video-container {
+            right: 20px;
+        }
+
+        video {
+            width: 100%;
+            height: 100%;
+            object-fit: fill;
+        }
+
+        .video-label {
+            position: absolute;
+            top: -25px;
+            left: 0;
+            color: #0a3d5c;
+            background: rgba(255, 255, 255, 0.8);
+            padding: 2px 5px;
+            font-family: sans-serif;
+            font-weight: bold;
+            font-size: 12px;
+        }
+
+        #controls-help {
+            position: absolute;
+            top: 50px;
+            right: 20px;
+            color: rgba(255, 255, 255, 0.9);
+            font-family: sans-serif;
+            font-size: 12px;
+            text-align: right;
+            pointer-events: none;
+            z-index: 90;
+            background: rgba(0, 0, 0, 0.5);
+            padding: 10px;
+            border-radius: 5px;
+        }
+
+        #fish-info {
+            position: absolute;
+            top: 80px;
+            left: 20px;
+            color: white;
+            font-family: monospace;
+            font-size: 11px;
+            background: rgba(0, 0, 0, 0.7);
+            padding: 10px;
+            border-radius: 5px;
+            z-index: 100;
+            max-height: 300px;
+            overflow-y: auto;
+        }
+
+        #camera-status {
+            position: absolute;
+            top: 10px;
+            right: 20px;
+            color: #00ff00;
+            font-family: monospace;
+            font-size: 14px;
+            font-weight: bold;
+            background: rgba(0, 0, 0, 0.7);
+            padding: 8px 15px;
+            border-radius: 5px;
+            z-index: 150;
+        }
+
+        #camera-status.locked {
+            color: #ff6600;
+        }
+    </style>
+</head>
+
+<body>
+    <div id="info">Initializing...</div>
+    <div id="camera-status">🎥 CAMERA: FREE</div>
+
+    <div id="controls-help">
+        <b>Camera Controls:</b><br>
+        Left Drag - Rotate<br>
+        Right Drag - Pan<br>
+        Scroll - Zoom<br>
+        WASD - Move<br>
+        Q/E - Up/Down<br><br>
+        <b>Press L to Lock/Unlock</b>
+    </div>
+
+    <div id="fish-info"></div>
+
+    <div id="camera-video-container" class="video-container">
+        <div class="video-label">CAMERA FEED</div>
+        <video id="videoElement1" src="camera_fixed.webm?v=4" loop muted playsinline controls></video>
+        <div id="error1" style="color:red; font-size:10px; display:none;">Error</div>
+    </div>
+    <div id="sonar-video-container" class="video-container">
+        <div class="video-label">SONAR FEED</div>
+        <video id="videoElement2" src="radar_fixed.webm?v=4" loop muted playsinline controls></video>
+        <div id="error2" style="color:red; font-size:10px; display:none;">Error</div>
+    </div>
+
+    <div id="start-overlay"
+        style="position:absolute; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.8); display:flex; justify-content:center; align-items:center; z-index:200; cursor:pointer;">
+        <div style="text-align:center; color:white;">
+            <h1 style="font-family:sans-serif; margin-bottom:20px;">Click to Start Experience</h1>
+            <p style="font-family:sans-serif;">Use mouse to adjust camera, press L to lock view</p>
+        </div>
+    </div>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+        import { Water } from 'three/addons/objects/Water.js';
+        import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
+        import { MTLLoader } from 'three/addons/loaders/MTLLoader.js';
+        import { GUI } from 'three/addons/libs/lil-gui.module.min.js';
+
+        // --- VIDEO SETUP ---
+        const video1 = document.getElementById('videoElement1');
+        const video2 = document.getElementById('videoElement2');
+        const error1 = document.getElementById('error1');
+        const error2 = document.getElementById('error2');
+        const overlay = document.getElementById('start-overlay');
+        const fishInfoDiv = document.getElementById('fish-info');
+        const cameraStatusDiv = document.getElementById('camera-status');
+
+        if (video1) {
+            video1.addEventListener('error', (e) => {
+                if (error1) {
+                    error1.style.display = 'block';
+                    error1.innerText = `Error: ${video1.error ? video1.error.message : 'Unknown'}`;
+                }
+            });
+        }
+        if (video2) {
+            video2.addEventListener('error', (e) => {
+                if (error2) {
+                    error2.style.display = 'block';
+                    error2.innerText = `Error: ${video2.error ? video2.error.message : 'Unknown'}`;
+                }
+            });
+        }
+
+        let isStarted = false;
+        if (overlay) {
+            overlay.addEventListener('click', () => {
+                overlay.style.display = 'none';
+                isStarted = true;
+                if (video1) video1.play().catch(e => console.error("Video 1 play failed:", e));
+                if (video2) video2.play().catch(e => console.error("Video 2 play failed:", e));
+            });
+        }
+
+        // --- FISH DATA ---
+        let fishData = {};
+
+        // Color tints for different dolphin IDs
+        const dolphinColors = [
+            { name: 'Blue', color: new THREE.Color(0.3, 0.5, 1.0) },
+            { name: 'Green', color: new THREE.Color(0.2, 0.8, 0.3) },
+            { name: 'Red', color: new THREE.Color(1.0, 0.3, 0.3) },
+            { name: 'Orange', color: new THREE.Color(1.0, 0.6, 0.2) },
+            { name: 'Purple', color: new THREE.Color(0.7, 0.3, 1.0) },
+            { name: 'Teal', color: new THREE.Color(0.2, 0.9, 0.8) },
+        ];
+
+        const dolphinContainers = {};
+        const dolphinMeshes = {};
+        const dolphinStates = {};
+
+        let baseDolphinModel = null;
+        let modelLoaded = false;
+
+        const dolphinRotation = { rotX: 107.64, rotY: 180, rotZ: 196.2 };
+
+        // --- CAMERA LOCK SYSTEM ---
+        let cameraLocked = false;
+        let savedCameraPosition = new THREE.Vector3(0, 1, 5);
+        let savedCameraTarget = new THREE.Vector3(0, 0, -2);
+
+        // --- SCENE SETUP ---
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x1a3d4d); // Murky underwater color like video
+        scene.fog = new THREE.FogExp2(0x1a3d4d, 0.08); // Dense fog for depth like in video
+
+        // CAMERA - starting position looking at action
+        const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 100);
+        camera.position.copy(savedCameraPosition);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setPixelRatio(window.devicePixelRatio);
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 0.8; // Slightly darker like original video
+        document.body.appendChild(renderer.domElement);
+
+        // Orbit controls for free camera movement
+        const controls = new OrbitControls(camera, renderer.domElement);
+        controls.enabled = true;
+        controls.target.copy(savedCameraTarget);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+        controls.screenSpacePanning = true;
+        controls.enablePan = true;
+        controls.panSpeed = 1.0;
+        controls.rotateSpeed = 0.8;
+
+        // --- KEYBOARD CONTROLS FOR CAMERA ---
+        const keys = {};
+        document.addEventListener('keydown', (e) => {
+            keys[e.key.toLowerCase()] = true;
+
+            // L key to lock/unlock camera
+            if (e.key.toLowerCase() === 'l') {
+                toggleCameraLock();
+            }
+        });
+        document.addEventListener('keyup', (e) => {
+            keys[e.key.toLowerCase()] = false;
+        });
+
+        function toggleCameraLock() {
+            cameraLocked = !cameraLocked;
+            controls.enabled = !cameraLocked;
+
+            if (cameraLocked) {
+                // Save current camera position
+                savedCameraPosition.copy(camera.position);
+                savedCameraTarget.copy(controls.target);
+                cameraStatusDiv.textContent = '🔒 CAMERA: LOCKED';
+                cameraStatusDiv.classList.add('locked');
+                console.log('Camera locked at:', {
+                    pos: savedCameraPosition.toArray(),
+                    target: savedCameraTarget.toArray()
+                });
+            } else {
+                cameraStatusDiv.textContent = '🎥 CAMERA: FREE';
+                cameraStatusDiv.classList.remove('locked');
+            }
+        }
+
+        // --- LIGHTING ---
+        const ambientLight = new THREE.AmbientLight(0x4477aa, 1.5);
+        scene.add(ambientLight);
+
+        // Light from above (sun through water)
+        const sunLight = new THREE.DirectionalLight(0x88aacc, 2.0);
+        sunLight.position.set(2, 10, 3);
+        scene.add(sunLight);
+
+        const hemiLight = new THREE.HemisphereLight(0x6699aa, 0x1a3344, 1.0);
+        scene.add(hemiLight);
+
+        // Camera-attached light
+        const cameraLight = new THREE.PointLight(0xffffff, 0.5, 15);
+        scene.add(cameraLight);
+
+        // --- PARTICLES (underwater debris) ---
+        const particleCount = 3000;
+        const particlesGeometry = new THREE.BufferGeometry();
+        const particlePositions = new Float32Array(particleCount * 3);
+
+        for (let i = 0; i < particleCount * 3; i += 3) {
+            particlePositions[i] = (Math.random() - 0.5) * 30;
+            particlePositions[i + 1] = (Math.random() - 0.5) * 15;
+            particlePositions[i + 2] = (Math.random() - 0.5) * 30;
+        }
+
+        particlesGeometry.setAttribute('position', new THREE.BufferAttribute(particlePositions, 3));
+
+        const particlesMaterial = new THREE.PointsMaterial({
+            color: 0xaabbcc,
+            size: 0.02,
+            transparent: true,
+            opacity: 0.4,
+            blending: THREE.AdditiveBlending
+        });
+
+        const particleSystem = new THREE.Points(particlesGeometry, particlesMaterial);
+        scene.add(particleSystem);
+
+        // --- SUBTLE LIGHT RAYS ---
+        for (let i = 0; i < 6; i++) {
+            const rayGeometry = new THREE.CylinderGeometry(0.03, 0.2, 20, 6, 1, true);
+            const rayMaterial = new THREE.MeshBasicMaterial({
+                color: 0x88aacc,
+                transparent: true,
+                opacity: 0.04,
+                side: THREE.DoubleSide,
+                blending: THREE.AdditiveBlending
+            });
+            const ray = new THREE.Mesh(rayGeometry, rayMaterial);
+            ray.position.set((Math.random() - 0.5) * 15, 8, (Math.random() - 0.5) * 15);
+            ray.rotation.x = Math.PI * 0.55 + (Math.random() - 0.5) * 0.2;
+            ray.rotation.z = Math.random() * Math.PI;
+            scene.add(ray);
+        }
+
+        // --- SEAFLOOR ---
+        const seafloor = new THREE.Mesh(
+            new THREE.PlaneGeometry(100, 100),
+            new THREE.MeshLambertMaterial({ color: 0x1a3344, opacity: 0.6, transparent: true })
+        );
+        seafloor.rotation.x = -Math.PI / 2;
+        seafloor.position.y = -6;
+        scene.add(seafloor);
+
+        // --- WATER SURFACE (above) ---
+        const waterGeometry = new THREE.PlaneGeometry(100, 100);
+        const water = new Water(waterGeometry, {
+            textureWidth: 512,
+            textureHeight: 512,
+            waterNormals: new THREE.TextureLoader().load('https://raw.githubusercontent.com/mrdoob/three.js/master/examples/textures/waternormals.jpg', function (texture) {
+                texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+            }),
+            sunDirection: new THREE.Vector3(0.3, -1, 0.2),
+            sunColor: 0xffffff,
+            waterColor: 0x1a4466,
+            distortionScale: 2.0,
+            alpha: 0.7,
+            side: THREE.DoubleSide,
+            fog: scene.fog !== undefined
+        });
+        water.rotation.x = -Math.PI / 2;
+        water.position.y = 10;
+        scene.add(water);
+
+        // --- GUI ---
+        const params = {
+            speed: 1.0,
+            isPlaying: true,
+            showLabels: true,
+            dolphinScale: 0.008,
+            togglePlay: function () {
+                this.isPlaying = !this.isPlaying;
+                if (this.isPlaying) {
+                    if (video1) video1.play().catch(e => { });
+                    if (video2) video2.play().catch(e => { });
+                } else {
+                    if (video1) video1.pause();
+                    if (video2) video2.pause();
+                }
+            },
+            lockCamera: function () {
+                toggleCameraLock();
+            },
+            resetCamera: function () {
+                camera.position.copy(savedCameraPosition);
+                controls.target.copy(savedCameraTarget);
+            },
+            rotX: dolphinRotation.rotX,
+            rotY: dolphinRotation.rotY,
+            rotZ: dolphinRotation.rotZ,
+            fogDensity: 0.08
+        };
+
+        const gui = new GUI();
+        const folder = gui.addFolder('Animation');
+        folder.add(params, 'togglePlay').name('Play/Pause');
+        folder.add(params, 'speed', 0.1, 3.0).step(0.1).name('Speed');
+        folder.add(params, 'dolphinScale', 0.001, 0.05).step(0.001).name('Dolphin Size');
+        folder.add(params, 'showLabels').name('Show Info');
+
+        const camFolder = gui.addFolder('Camera');
+        camFolder.add(params, 'lockCamera').name('Lock/Unlock Camera (L)');
+        camFolder.add(params, 'resetCamera').name('Reset to Saved Pos');
+        camFolder.add(params, 'fogDensity', 0.01, 0.2).step(0.01).name('Fog Density').onChange(v => {
+            scene.fog.density = v;
+        });
+
+        const rotFolder = gui.addFolder('Dolphin Rotation');
+        rotFolder.add(params, 'rotX', 0, 360).name('Rot X');
+        rotFolder.add(params, 'rotY', 0, 360).name('Rot Y');
+        rotFolder.add(params, 'rotZ', 0, 360).name('Rot Z');
+
+        folder.open();
+        camFolder.open();
+
+        // --- UPDATE INFO ---
+        function updateInfo(msg, isError = false) {
+            const info = document.getElementById('info');
+            info.innerText = msg;
+            if (isError) {
+                info.style.color = 'red';
+                info.style.backgroundColor = 'rgba(0,0,0,0.7)';
+                info.style.padding = '10px';
+            }
+        }
+
+        // --- DOLPHIN LOADING ---
+        updateInfo("Loading dolphin model...");
+
+        const mtlLoader = new MTLLoader();
+        mtlLoader.load('dolphin/10014_dolphin_v2_max2011_it2.mtl', (materials) => {
+            materials.preload();
+            updateInfo("Loading mesh...");
+
+            const objLoader = new OBJLoader();
+            objLoader.setMaterials(materials);
+            objLoader.load('dolphin/10014_dolphin_v2_max2011_it2.obj', (object) => {
+                baseDolphinModel = object;
+                modelLoaded = true;
+                updateInfo("Dolphin loaded! Loading tracking data...");
+                loadFishData();
+            }, (xhr) => {
+                if (xhr.lengthComputable) {
+                    updateInfo(`Loading mesh: ${Math.round(xhr.loaded / xhr.total * 100)}%`);
+                }
+            }, (error) => {
+                updateInfo(`Error loading OBJ: ${error.message}`, true);
+            });
+        }, null, (error) => {
+            updateInfo(`Error loading MTL: ${error.message}`, true);
+        });
+
+        // --- CREATE DOLPHIN CLONE ---
+        function createDolphinClone(fishId) {
+            if (!baseDolphinModel) return null;
+
+            const colorInfo = dolphinColors[fishId % dolphinColors.length];
+            const dolphinClone = baseDolphinModel.clone();
+
+            dolphinClone.traverse((child) => {
+                if (child.isMesh) {
+                    child.material = child.material.clone();
+                    if (child.material.color) {
+                        child.material.color.lerp(colorInfo.color, 0.3);
+                    }
+                    if (child.material.emissive) {
+                        child.material.emissive = colorInfo.color.clone().multiplyScalar(0.2);
+                    }
+                }
+            });
+
+            dolphinClone.rotation.set(
+                THREE.MathUtils.degToRad(params.rotX),
+                THREE.MathUtils.degToRad(params.rotY),
+                THREE.MathUtils.degToRad(params.rotZ)
+            );
+
+            const container = new THREE.Group();
+            container.add(dolphinClone);
+            container.visible = false;
+
+            // Label
+            const canvas = document.createElement('canvas');
+            canvas.width = 256;
+            canvas.height = 64;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = `rgba(${Math.floor(colorInfo.color.r * 255)}, ${Math.floor(colorInfo.color.g * 255)}, ${Math.floor(colorInfo.color.b * 255)}, 0.8)`;
+            ctx.fillRect(0, 0, 256, 64);
+            ctx.strokeStyle = 'white';
+            ctx.lineWidth = 3;
+            ctx.strokeRect(2, 2, 252, 60);
+            ctx.fillStyle = 'white';
+            ctx.font = 'bold 32px Arial';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(`Dolphin ${fishId}`, 128, 32);
+
+            const labelTexture = new THREE.CanvasTexture(canvas);
+            const label = new THREE.Sprite(new THREE.SpriteMaterial({ map: labelTexture, transparent: true }));
+            label.scale.set(0.6, 0.15, 1);
+            label.position.y = 0.4;
+            label.name = 'label';
+            container.add(label);
+
+            scene.add(container);
+            dolphinContainers[fishId] = container;
+            dolphinMeshes[fishId] = dolphinClone;
+
+            dolphinStates[fishId] = {
+                currentPos: new THREE.Vector3(),
+                targetPos: new THREE.Vector3(),
+                currentYaw: 0,
+                targetYaw: 0
+            };
+
+            console.log(`Created dolphin ${fishId} (${colorInfo.name})`);
+            return container;
+        }
+
+        function getOrCreateDolphin(fishId) {
+            if (!dolphinContainers[fishId]) {
+                createDolphinClone(fishId);
+            }
+            return dolphinContainers[fishId];
+        }
+
+        // --- LOAD FISH DATA ---
+        function loadFishData() {
+            fetch('many_fish_coords.json')
+                .then(response => response.json())
+                .then(data => {
+                    fishData = data;
+                    const uniqueIds = new Set();
+                    Object.values(fishData).forEach(frame => {
+                        frame.forEach(fish => uniqueIds.add(fish.id));
+                    });
+                    uniqueIds.forEach(id => getOrCreateDolphin(id));
+                    updateInfo(`Loaded ${Object.keys(fishData).length} frames with ${uniqueIds.size} dolphins!`);
+                    setTimeout(() => {
+                        document.getElementById('info').style.display = 'none';
+                    }, 2000);
+                })
+                .catch(error => {
+                    updateInfo(`Error loading fish data: ${error.message}`, true);
+                });
+        }
+
+        // --- INTERPOLATION HELPERS ---
+        function getFishFromFrame(frameData, fishId) {
+            if (!frameData) return null;
+            return frameData.find(f => f.id === fishId) || null;
+        }
+
+        function lerpAngle(a, b, t) {
+            let diff = b - a;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            return a + diff * t;
+        }
+
+        function smoothStep(t) {
+            return t * t * (3 - 2 * t);
+        }
+
+        // --- KEYBOARD MOVEMENT ---
+        function updateCameraFromKeyboard(delta) {
+            if (cameraLocked) return;
+
+            const moveSpeed = 3.0 * delta;
+            const direction = new THREE.Vector3();
+            camera.getWorldDirection(direction);
+
+            const right = new THREE.Vector3();
+            right.crossVectors(camera.up, direction).normalize();
+
+            if (keys['w']) {
+                camera.position.addScaledVector(direction, moveSpeed);
+                controls.target.addScaledVector(direction, moveSpeed);
+            }
+            if (keys['s']) {
+                camera.position.addScaledVector(direction, -moveSpeed);
+                controls.target.addScaledVector(direction, -moveSpeed);
+            }
+            if (keys['a']) {
+                camera.position.addScaledVector(right, moveSpeed);
+                controls.target.addScaledVector(right, moveSpeed);
+            }
+            if (keys['d']) {
+                camera.position.addScaledVector(right, -moveSpeed);
+                controls.target.addScaledVector(right, -moveSpeed);
+            }
+            if (keys['q']) {
+                camera.position.y += moveSpeed;
+                controls.target.y += moveSpeed;
+            }
+            if (keys['e']) {
+                camera.position.y -= moveSpeed;
+                controls.target.y -= moveSpeed;
+            }
+        }
+
+        // --- ANIMATION ---
+        const frameDuration = 500;
+        let lastTime = 0;
+        let accumulatedTime = 0;
+
+        function animate(time) {
+            requestAnimationFrame(animate);
+
+            const delta = (time - lastTime) / 1000;
+            lastTime = time;
+
+            if (params.isPlaying) {
+                accumulatedTime += delta * 1000 * params.speed;
+                water.material.uniforms['time'].value += delta * params.speed;
+            }
+
+            // Update keyboard camera movement
+            updateCameraFromKeyboard(delta);
+
+            // Update camera light position
+            cameraLight.position.copy(camera.position);
+
+            const frameKeys = Object.keys(fishData).sort((a, b) => {
+                return parseInt(a.split('_')[1]) - parseInt(b.split('_')[1]);
+            });
+
+            if (frameKeys.length === 0 || !modelLoaded) {
+                controls.update();
+                renderer.render(scene, camera);
+                return;
+            }
+
+            // Calculate frames and interpolation
+            const totalDuration = frameKeys.length * frameDuration;
+            const currentTime = accumulatedTime % totalDuration;
+            const frameIndex = Math.floor(currentTime / frameDuration);
+            const nextFrameIndex = (frameIndex + 1) % frameKeys.length;
+            const frameProgress = (currentTime % frameDuration) / frameDuration;
+            const t = smoothStep(frameProgress);
+
+            const currentFrameKey = frameKeys[Math.min(frameIndex, frameKeys.length - 1)];
+            const nextFrameKey = frameKeys[nextFrameIndex];
+            const currentFrame = fishData[currentFrameKey] || [];
+            const nextFrame = fishData[nextFrameKey] || [];
+
+            const visibleIds = new Set();
+            const allFishIds = new Set();
+            currentFrame.forEach(f => allFishIds.add(f.id));
+            nextFrame.forEach(f => allFishIds.add(f.id));
+
+            let infoText = `Frame: ${currentFrameKey}\n`;
+            infoText += `Camera: ${cameraLocked ? 'LOCKED' : 'FREE'}\n`;
+            infoText += `------------------------------\n`;
+
+            // Update each dolphin with smooth interpolation
+            allFishIds.forEach(id => {
+                const currentFish = getFishFromFrame(currentFrame, id);
+                const nextFish = getFishFromFrame(nextFrame, id);
+
+                if (!currentFish) return;
+
+                visibleIds.add(id);
+
+                const container = getOrCreateDolphin(id);
+                if (!container) return;
+
+                container.visible = true;
+
+                const state = dolphinStates[id];
+                const targetFish = nextFish || currentFish;
+
+                // Position interpolation
+                const startPos = new THREE.Vector3(currentFish.x, currentFish.y, currentFish.z);
+                const endPos = new THREE.Vector3(targetFish.x, targetFish.y, targetFish.z);
+                state.currentPos.lerpVectors(startPos, endPos, t);
+                container.position.copy(state.currentPos);
+
+                // FIXED SCALE
+                container.scale.setScalar(params.dolphinScale);
+
+                // Yaw interpolation
+                const interpolatedYaw = lerpAngle(currentFish.yaw, targetFish.yaw, t);
+                container.rotation.y = interpolatedYaw;
+
+                // Update mesh rotation
+                const dolphinMesh = dolphinMeshes[id];
+                if (dolphinMesh) {
+                    dolphinMesh.rotation.set(
+                        THREE.MathUtils.degToRad(params.rotX),
+                        THREE.MathUtils.degToRad(params.rotY),
+                        THREE.MathUtils.degToRad(params.rotZ)
+                    );
+                }
+
+                // Label
+                const label = container.getObjectByName('label');
+                if (label) label.visible = params.showLabels;
+
+                // Distance from camera
+                const distFromCamera = state.currentPos.distanceTo(camera.position);
+
+                const colorInfo = dolphinColors[id % dolphinColors.length];
+                infoText += `Dolphin ${id} (${colorInfo.name})\n`;
+                infoText += `  Dist: ${distFromCamera.toFixed(2)}m\n`;
+            });
+
+            // Hide dolphins not visible
+            Object.keys(dolphinContainers).forEach(idStr => {
+                const id = parseInt(idStr);
+                if (!visibleIds.has(id)) {
+                    dolphinContainers[id].visible = false;
+                }
+            });
+
+            // Info panel
+            if (params.showLabels) {
+                fishInfoDiv.style.display = 'block';
+                fishInfoDiv.innerText = infoText;
+            } else {
+                fishInfoDiv.style.display = 'none';
+            }
+
+            // Animate particles
+            const positions = particlesGeometry.attributes.position.array;
+            for (let i = 0; i < positions.length; i += 3) {
+                positions[i] += Math.sin(time * 0.0002 + i) * 0.002;
+                positions[i + 1] += Math.sin(time * 0.0003 + i * 0.5) * 0.001;
+            }
+            particlesGeometry.attributes.position.needsUpdate = true;
+
+            controls.update();
+            renderer.render(scene, camera);
+        }
+        animate(0);
+
+        // Resize
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+    </script>
+</body>
+
+</html>
